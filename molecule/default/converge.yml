@@ -3,29 +3,54 @@
   hosts: all
   become: true
   gather_facts: true
+  vars_files:
+    - sites.yml
   roles:
-    # Molecule's project-directory path allows an unpacked tarball to run
-    # directly, independently of any installed steelcj.caddy role.
+    # Use the checkout directly, not a separately installed role.
     - role: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
       caddy_email: admin@example.org
 
   tasks:
-    - name: Create independent test site fragments
+    - name: Establish the test document root parent
+      ansible.builtin.file:
+        path: /srv/www
+        state: directory
+        owner: root
+        group: caddy
+        mode: "0750"
+
+    - name: Create independent test document roots
+      ansible.builtin.file:
+        path: "/srv/www/{{ item.name }}"
+        state: directory
+        owner: root
+        group: caddy
+        mode: "0750"
+      loop: "{{ molecule_caddy_sites }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Install the static HTML pages and independent test assets
       ansible.builtin.copy:
+        src: "{{ playbook_dir }}/files/{{ item.0.name }}/{{ item.1 }}"
+        dest: "/srv/www/{{ item.0.name }}/{{ item.1 }}"
+        owner: root
+        group: caddy
+        mode: "0640"
+      loop: "{{ molecule_caddy_sites | product(['index.html', 'fixture.txt']) | list }}"
+      loop_control:
+        label: "{{ item.0.name }}/{{ item.1 }}"
+
+    - name: Create independent static site fragments
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/templates/site.caddy.j2"
         dest: "/etc/caddy/sites.d/{{ item.name }}.caddy"
         owner: root
         group: caddy
         mode: "0640"
-        content: |
-          http://{{ item.name }}:8080 {
-              bind 127.0.0.1
-              respond "{{ item.body }}" 200
-          }
-      loop:
-        - name: first.example.test
-          body: first site
-        - name: second.example.test
-          body: second site
+      loop: "{{ molecule_caddy_sites }}"
+      loop_control:
+        label: "{{ item.name }}"
       register: converge_sites
 
     - name: Validate the combined configuration before activating test sites
@@ -38,3 +63,10 @@
         name: caddy.service
         state: reloaded
       when: converge_sites is changed
+
+    - name: Report local browser addresses
+      ansible.builtin.debug:
+        msg:
+          - "http://first.example.test:8080/"
+          - "http://second.example.test:8080/"
+          - "Map both names to 127.0.0.1 on the controller; see the manual testing guide."

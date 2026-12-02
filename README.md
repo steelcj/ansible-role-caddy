@@ -54,7 +54,7 @@ The default global configuration is:
 
 ```caddyfile
 {
-    admin localhost:2019
+	admin localhost:2019
 }
 
 import /etc/caddy/sites.d/*.caddy
@@ -84,12 +84,27 @@ incus image list images: debian/13 --format table
 molecule test
 ```
 
-See [the Incus testing guide](en/docs/guides/manual-testing/molecule-incus-testing-v0.1.0.md) for setup and debugging. The scenario tests two loopback-only HTTP virtual hosts, service identity, permissions, local admin binding, idempotence, candidate rejection and graceful reload. It does not issue a public ACME certificate or test the complete MCSPF baseline/firewall.
+See [the Incus testing guide](lang/en/docs/guides/manual-testing/molecule-incus-testing-v0.1.1.md) for setup and debugging. The scenario tests two loopback-only static HTML virtual hosts, distinct file contents, missing-file responses, service identity, permissions, local admin binding, idempotence, candidate rejection and graceful reload. It also verifies HTTP requests from the controller through an Incus proxy. It does not issue a public ACME certificate or test the complete MCSPF baseline/firewall.
+
+### Browser testing
+
+Run `molecule test --destroy=never` to retain the container and its proxy. The scenario automatically creates `caddy-browser`, which forwards controller `127.0.0.1:8080` to container `127.0.0.1:8080`. Port 8080 must be free on the controller. No LAN or public listener is added, and the Caddy administration API on port 2019 is not forwarded. The scenario does not edit the controller's hosts file.
+
+On the controller, add this line manually using `sudoedit /etc/hosts` (avoid duplicate or conflicting entries):
+
+```text
+127.0.0.1 first.example.test second.example.test
+```
+
+Open [First test site](http://first.example.test:8080/) or [Second test site](http://second.example.test:8080/). Each has a separate document root under `/srv/www/`, an HTML page and a distinct `fixture.txt` asset. For a command-line test without modifying `/etc/hosts`, use `curl --noproxy '*' --resolve first.example.test:8080:127.0.0.1 http://first.example.test:8080/`.
+
+The intentional negative test still displays an Ansible failure; the preceding announcement and subsequent success message identify the expected rejection. The final recap should have `failed=0`, `rescued=1` for the test container, and a successful scenario. `molecule destroy` deletes the owned container and its instance-specific proxy; remove the hosts entry manually when no longer required.
 
 | Platform | Role | Result |
 | --- | --- | --- |
-| Debian 13 Incus | 0.1.0 | Pending execution on an Incus controller |
+| Debian 13 Incus | 0.1.0 | Passed on the user's local controller, 2026-12-01 (Molecule exit 0; idempotence and verify successful; destruction bypassed). |
+| Debian 13 Incus | 0.1.1 | Pending local integration testing. |
 
 ## Role selection and license
 
-See [role selection findings](en/docs/design/role-selection-v0.1.0.md). The code and adapted Molecule harness use Apache-2.0, matching the supplied Foomuuri role. See [LICENSE](LICENSE). This is a development draft, not a production-validated release.
+See [role selection findings](lang/en/docs/design/role-selection-v0.1.0.md). The code and adapted Molecule harness use Apache-2.0, matching the supplied Foomuuri role. See [LICENSE](LICENSE). This is a development draft, not a production-validated release.

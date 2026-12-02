@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>First Caddy test site</title>
+  <style>
+    body { margin: 0; font: 1.125rem/1.6 system-ui, sans-serif; color: #172033; background: #f1f5f9; }
+    main { max-width: 42rem; margin: 3rem auto; padding: 2rem; background: white; border-top: .5rem solid #1d4ed8; }
+    h1 { line-height: 1.2; color: #1d4ed8; }
+    a { color: #1d4ed8; text-decoration: underline; }
+    a:focus-visible { outline: 3px solid #111827; outline-offset: 4px; }
+    code { overflow-wrap: anywhere; }
+    @media (max-width: 44rem) { main { margin: 1rem; padding: 1rem; } }
+  </style>
+</head>
+<body>
+  <main>
+    <p>steelcj.caddy | Molecule | Debian 13</p>
+    <h1>First Caddy test site</h1>
+    <p>This HTML page is served from an independent static document root by Caddy's file server.</p>
+    <p>Hostname: <code>first.example.test:8080</code></p>
+    <p>Document root: <code>/srv/www/first.example.test</code></p>
+    <p><a href="/fixture.txt">Read this site's independent test asset</a>.</p>
+    <p><a href="http://second.example.test:8080/">Visit the second test site</a>.</p>
+    <p>Local development fixture only. No public TLS or production content.</p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,9 @@
+---
+# Test data only; not part of the production role interface.
+molecule_caddy_sites:
+  - name: first.example.test
+    marker: First Caddy test site
+    asset: first-site-asset
+  - name: second.example.test
+    marker: Second Caddy test site
+    asset: second-site-asset

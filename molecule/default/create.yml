@@ -55,6 +55,52 @@
       retries: 30
       delay: 2
 
+    - name: Inspect expanded devices on the owned container
+      ansible.builtin.command:
+        argv: [incus, config, show, 'local:{{ item.name }}', --project, default, --expanded]
+      loop: "{{ molecule_yml.platforms }}"
+      register: create_device_configs
+      changed_when: false
+
+    - name: Refuse an unexpected existing browser proxy
+      ansible.builtin.assert:
+        that:
+          - proxy.type | default('') == 'proxy'
+          - proxy.listen | default('') == 'tcp:127.0.0.1:8080'
+          - proxy.connect | default('') == 'tcp:127.0.0.1:8080'
+          - proxy.bind | default('host') == 'host'
+          - not (proxy.nat | default(false) | bool)
+          - not (proxy.proxy_protocol | default(false) | bool)
+        fail_msg: "Existing caddy-browser device has unexpected settings; inspect it before proceeding."
+      vars:
+        proxy: "{{ (item.stdout | from_yaml).devices['caddy-browser'] | default({}) }}"
+      loop: "{{ create_device_configs.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      when: "'caddy-browser' in (item.stdout | from_yaml).devices"
+
+    - name: Add the loopback-only browser proxy to the disposable container
+      ansible.builtin.command:
+        argv:
+          - incus
+          - config
+          - device
+          - add
+          - "local:{{ item.item.name }}"
+          - caddy-browser
+          - proxy
+          - listen=tcp:127.0.0.1:8080
+          - connect=tcp:127.0.0.1:8080
+          - bind=host
+          - nat=false
+          - --project
+          - default
+      loop: "{{ create_device_configs.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      when: "'caddy-browser' not in (item.stdout | from_yaml).devices"
+      changed_when: true
+
     - name: Write the instance config
       ansible.builtin.copy:
         content: "{{ create_instance_config | from_yaml | to_nice_yaml }}"

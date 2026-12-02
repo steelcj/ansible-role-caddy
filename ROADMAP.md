@@ -1,12 +1,23 @@
 # Roadmap
 
-## Initial development gate
+| Version | Objective | Status |
+| --- | --- | --- |
+| 0.1.0 | Debian 13 service foundation | Local Molecule scenario passed on 2026-12-01; destroy bypassed. |
+| 0.1.1 | Clearer test messages, static HTML fixtures, loopback browser access, Caddyfile formatting | Implemented; local integration test pending. |
+| 0.2.0 | Configurable systemd hardening | Proposed. |
+| 0.2.1 | Incus VM scenario and reboot validation | Proposed. |
+| 0.3.0 | Secure baseline and Foomuuri integration | Proposed. |
+| 0.4.0 | Additional distribution support | Proposed. |
+| 1.0.0 | Production-validated service foundation | Future. |
 
-- Run Molecule on Debian 13 through Incus; fix any compatibility failures and record exact tool and image versions.
-- Validate against `foundation_ssh` and `baseline_secure`, including umask, AppArmor and Foomuuri integration.
-- Test package upgrades and configuration recovery, including a deliberately failed service activation and reboot.
-- Evaluate local admin Unix socket permissions and stronger systemd restrictions without replacing the vendor unit.
-- Decide package source, supported security maintenance and version pinning policy before production.
+## Remaining development gates
+
+- Run v0.1.1 Molecule tests locally, inspect both websites in a browser, and verify container/proxy cleanup.
+- Record exact controller tool versions, image fingerprint and package revision.
+- Validate systemd restrictions on Incus containers and VMs without weakening container isolation; evaluate a local admin Unix socket.
+- Validate `foundation_ssh` and `baseline_secure` integration, including umask, AppArmor and Foomuuri.
+- Test package upgrades and configuration recovery, including a deliberately failed activation and reboot.
+- Decide package source, security maintenance and version pinning policy before production.
 
 ## Subsequent role
 

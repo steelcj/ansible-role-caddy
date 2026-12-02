@@ -3,6 +3,8 @@
   hosts: all
   become: true
   gather_facts: true
+  vars_files:
+    - sites.yml
   tasks:
     - name: Read the installed package version
       ansible.builtin.command:
@@ -64,34 +66,111 @@
         quiet: true
       loop: "{{ verify_admin.stdout_lines }}"
 
-    - name: Probe each independent virtual host
+    - name: Check the listening test web endpoint
+      ansible.builtin.command:
+        argv: [ss, -H, -ltn, 'sport = :8080']
+      register: verify_web
+      changed_when: false
+
+    - name: Require a test web listener
+      ansible.builtin.assert:
+        that: verify_web.stdout_lines | length > 0
+
+    - name: Verify that test websites listen only on container loopback
+      ansible.builtin.assert:
+        that: item.split()[3] == '127.0.0.1:8080'
+        quiet: true
+      loop: "{{ verify_web.stdout_lines }}"
+
+    - name: Inspect test document roots and static files
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: false
+      loop:
+        - /srv/www
+        - /srv/www/first.example.test
+        - /srv/www/second.example.test
+        - /srv/www/first.example.test/index.html
+        - /srv/www/first.example.test/fixture.txt
+        - /srv/www/second.example.test/index.html
+        - /srv/www/second.example.test/fixture.txt
+      register: verify_content_paths
+
+    - name: Verify that static content is readable but not writable by Caddy
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.pw_name == 'root'
+          - item.stat.gr_name == 'caddy'
+          - (item.stat.isdir and item.stat.mode == '0750') or (item.stat.isreg and item.stat.mode == '0640')
+        quiet: true
+      loop: "{{ verify_content_paths.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Probe each independent HTML virtual host
       ansible.builtin.uri:
         url: http://127.0.0.1:8080/
         headers:
-          Host: "{{ item.name }}"
+          Host: "{{ item.name }}:8080"
         return_content: true
         use_proxy: false
         status_code: 200
-      loop:
-        - {name: 'first.example.test:8080', body: first site}
-        - {name: 'second.example.test:8080', body: second site}
+      loop: "{{ molecule_caddy_sites }}"
       register: verify_http
       until: verify_http.status | default(0) == 200
       retries: 10
       delay: 1
 
-    - name: Verify correct hostname routing
+    - name: Verify HTML content and correct hostname routing
       ansible.builtin.assert:
-        that: item.content == item.item.body
+        that:
+          - item.item.marker in item.content
+          - "'text/html' in item.content_type"
+          - item.item.name in item.content
         quiet: true
       loop: "{{ verify_http.results }}"
       loop_control:
         label: "{{ item.item.name }}"
 
+    - name: Probe the separate static assets on each site
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/fixture.txt
+        headers:
+          Host: "{{ item.name }}:8080"
+        return_content: true
+        use_proxy: false
+        status_code: 200
+      loop: "{{ molecule_caddy_sites }}"
+      register: verify_assets
+      failed_when: >-
+        verify_assets.status | default(0) != 200 or
+        (verify_assets.content | default('') | trim) != item.asset
+
+    - name: Verify missing static files return HTTP 404
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/nonexistent-molecule-file.txt
+        headers:
+          Host: "{{ item.name }}:8080"
+        use_proxy: false
+        status_code: 404
+      loop: "{{ molecule_caddy_sites }}"
+
     - name: Read the active Caddyfile before the rejection test
       ansible.builtin.slurp:
         src: /etc/caddy/Caddyfile
       register: verify_previous
+
+    - name: Announce intentional configuration rejection test
+      ansible.builtin.debug:
+        msg: >-
+          NEGATIVE TEST: The next candidate validation MUST fail because the
+          test fixture contains invalid_directive_for_molecule. A rescued
+          validation error is expected; any other failure remains a test failure.
+
+    - name: Initialize the negative-test result
+      ansible.builtin.set_fact:
+        verify_candidate_rejected: false
 
     - name: Exercise candidate rejection and preserve the working configuration
       block:
@@ -116,11 +195,17 @@
           rescue:
             - name: Record expected failure at candidate validation
               ansible.builtin.set_fact:
-                verify_candidate_rejected: "{{ 'Validate the candidate before changing the active file' in ansible_failed_task.name }}"
+                verify_candidate_rejected: >-
+                  {{ 'Validate the candidate before changing the active file' in ansible_failed_task.name
+                     and (ansible_failed_result.rc | default(0) | int) == 1
+                     and 'invalid-test.caddy' in (ansible_failed_result.stderr | default(''))
+                     and 'invalid_directive_for_molecule' in (ansible_failed_result.stderr | default('')) }}
 
         - name: Assert that the invalid candidate was rejected
           ansible.builtin.assert:
-            that: verify_candidate_rejected | default(false) | bool
+            that: verify_candidate_rejected | bool
+            fail_msg: "Negative test did not fail for the intended invalid directive."
+            success_msg: "Expected validation rejection confirmed."
 
         - name: Read the retained global configuration
           ansible.builtin.slurp:
@@ -135,11 +220,15 @@
           ansible.builtin.uri:
             url: http://127.0.0.1:8080/
             headers:
-              Host: first.example.test:8080
+              Host: "{{ item.name }}:8080"
             return_content: true
             use_proxy: false
+            status_code: 200
+          loop: "{{ molecule_caddy_sites }}"
           register: verify_live
-          failed_when: verify_live.content != 'first site'
+          failed_when: >-
+            verify_live.status | default(0) != 200 or
+            item.marker not in (verify_live.content | default(''))
       always:
         - name: Remove the invalid test fixture
           ansible.builtin.file:
@@ -168,17 +257,51 @@
       ansible.builtin.uri:
         url: http://127.0.0.1:8080/
         headers:
-          Host: "{{ item.name }}"
+          Host: "{{ item.name }}:8080"
         return_content: true
         use_proxy: false
-      loop:
-        - {name: 'first.example.test:8080', body: first site}
-        - {name: 'second.example.test:8080', body: second site}
+        status_code: 200
+      loop: "{{ molecule_caddy_sites }}"
       register: verify_preserved
-      failed_when: verify_preserved.content != item.body
+      failed_when: >-
+        verify_preserved.status | default(0) != 200 or
+        item.marker not in (verify_preserved.content | default(''))
 
     - name: Restore the scenario's original global configuration
       ansible.builtin.include_role:
         name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
       vars:
         caddy_email: admin@example.org
+
+    - name: Confirm negative test passed and normal configuration was restored
+      ansible.builtin.debug:
+        msg: "PASS: invalid configuration rejected, both sites preserved, graceful reload verified."
+
+    # Delegate to the controller even if Molecule limits the inventory to test instances.
+    - name: Probe both HTML sites through the local Incus proxy
+      delegate_to: localhost
+      become: false
+      vars:
+        ansible_connection: local
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/
+        headers:
+          Host: "{{ item.name }}:8080"
+        return_content: true
+        use_proxy: false
+        status_code: 200
+      loop: "{{ molecule_caddy_sites }}"
+      register: verify_browser
+      until: verify_browser.status | default(0) == 200
+      retries: 10
+      delay: 1
+      failed_when: >-
+        verify_browser.status | default(0) != 200 or
+        item.marker not in (verify_browser.content | default('')) or
+        'text/html' not in (verify_browser.content_type | default(''))
+
+    - name: Report successful controller browser access
+      ansible.builtin.debug:
+        msg:
+          - "PASS: both virtual hosts respond through the loopback proxy."
+          - "If retained, open http://first.example.test:8080/ and http://second.example.test:8080/ after mapping the names to 127.0.0.1."
