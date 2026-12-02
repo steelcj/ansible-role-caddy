@@ -1,6 +1,6 @@
 # Ansible role caddy
 
-Version: 0.1.0 (development draft, 2026-11-25)
+Released baseline: 0.2.3. See `VERSION` for the repository version and `CHANGELOG.md` for unreleased changes.
 
 Role: `steelcj.caddy`
 
@@ -38,7 +38,7 @@ The Molecule scenario uses the checkout directly and does not need that link. Th
 | `caddy_package_version` | `""` | Exact APT package version if supplied; otherwise install the trusted candidate if absent. |
 | `caddy_apt_cache_valid_time` | `3600` | Maximum age of APT metadata in seconds. |
 | `caddy_hardening_state` | `unmanaged` | `present` applies the selected policy, `absent` removes its managed drop-in, `unmanaged` leaves it alone. |
-| `caddy_hardening_profile` | `initial` | `initial` preserves v0.2.2; `filesystem` adds read-only filesystem isolation and protects home directories. |
+| `caddy_hardening_profile` | `initial` | `initial` preserves v0.2.2; `filesystem` adds read-only filesystem isolation and protects home directories; `process` adds process restrictions to `filesystem`. |
 
 No external package repository is added. APT is expected to have trustworthy sources and keyrings already configured; the role does not audit source trust overrides. The package is not automatically upgraded on every run. Exact version selection is not an APT hold or a snapshot pin; an existing newer version is not deliberately downgraded. Review `apt-cache policy caddy` and the distribution's security maintenance before promotion. The package in Debian trixie is not necessarily the newest upstream Caddy.
 
@@ -81,7 +81,16 @@ caddy_hardening_state: present
 caddy_hardening_profile: filesystem
 ~~~
 
-This adds `ProtectSystem=strict`, `ProtectHome=true` and `ReadWritePaths=/var/lib/caddy`. The package's private temporary directories remain writable, and API filesystems have separate protection requirements. Site content must be outside protected home directories, and file-based logging or custom state paths outside `/var/lib/caddy` are not supported by this profile. Do not add broad writable paths as a workaround. The role requires the effective settings and checks actual mount flags using `findmnt` (Debian's util-linux). The default profile is unchanged; select `initial` to revert the additional filesystem settings. The existing activation transaction attempts rollback on failure. The default Molecule scenario explicitly selects `filesystem`. Kernel and syscall isolation, low-port binding, public TLS and VM validation remain future gates. See [service hardening design](lang/en/docs/design/caddy-systemd-hardening-v0.1.0.md).
+This adds `ProtectSystem=strict`, `ProtectHome=true` and `ReadWritePaths=/var/lib/caddy`. The package's private temporary directories remain writable, and API filesystems have separate protection requirements. Site content must be outside protected home directories, and file-based logging or custom state paths outside `/var/lib/caddy` are not supported by this profile. Do not add broad writable paths as a workaround. The role requires the effective settings and checks actual mount flags using `findmnt` (Debian's util-linux). The default profile is unchanged; select `initial` to revert the additional filesystem settings. The existing activation transaction attempts rollback on failure. The default Molecule scenario now explicitly selects `process`. Kernel and device isolation, low-port binding, public TLS and VM validation remain future gates. See [service hardening design](lang/en/docs/design/caddy-systemd-hardening-v0.1.0.md).
+
+To opt in to the proposed cumulative process profile:
+
+~~~yaml
+caddy_hardening_state: present
+caddy_hardening_profile: process
+~~~
+
+This retains the filesystem policy and adds `RestrictSUIDSGID=true`, `RestrictRealtime=true`, `LockPersonality=true` and a reset followed by `SystemCallArchitectures=native`. The role checks loaded settings, native ABI representation and live non-root/seccomp evidence. Loaded settings and filter counts do not prove individual denial behaviour; the scenario reports transient-unit startup compatibility for each directive and compares live evidence across profile transitions. `NoNewPrivileges` is not explicitly changed, and its effective process value is recorded separately. No Incus overrides are changed. See [systemd.exec](https://www.freedesktop.org/software/systemd/man/257/systemd.exec.html). Individual denial probes, hardening activation failure recovery, and VM validation remain outstanding. Select `filesystem` to revert the additional process policy.
 
 ## Testing
 

@@ -6,6 +6,17 @@ Write entries in the Unreleased section below as work happens. `scripts/cut-rele
 
 ## [Unreleased]
 
+### Added additional Filesystem isolation work
+
+- Opt-in cumulative `process` profile, retaining the initial and filesystem policies unchanged by default; adds restrictions on SUID/SGID creation, realtime scheduling, execution personality and syscall architecture.
+- Verify loaded process policy, live seccomp evidence, transient-unit startup compatibility, unmanaged state and profile transitions in the Molecule scenario.
+
+### Changed
+
+- Record maintainer-confirmed v0.2.3 lifecycle acceptance and move Incus VM validation before kernel and device isolation.
+
+Local runtime testing of the process profile and individual denial probes remain pending.
+
 ## [0.2.3] - 2026-12-02
 
 ### Added
@@ -13,7 +24,7 @@ Write entries in the Unreleased section below as work happens. `scripts/cut-rele
 - Optional `filesystem` hardening profile with strict read-only filesystem mounts, protected homes and a writable Caddy state directory; the default `initial` profile is unchanged.
 - Verify effective systemd filesystem settings and live mount permissions; run the existing Molecule regression tests with the filesystem profile and verify both document roots and persisted runtime configuration.
 
-Runtime validation of the filesystem profile is pending.
+Filesystem properties and live mounts were confirmed (exposure 6.2 MEDIUM); successful v0.2.3 lifecycle confirmed by the maintainer on 2026-12-02. Detailed action recap not supplied.
 
 ## [0.2.2] - 2026-12-01
 
@@ -23,7 +34,7 @@ Runtime validation of the filesystem profile is pending.
 - Runtime process assertions, Molecule removal/reapplication and static site regression checks, plus an informational systemd exposure assessment.
 - Document role consultation and the division of responsibility between secure baseline and application-specific security.
 
-Runtime validation of this hardening change is pending.
+Molecule verification and effective process umask and capability restrictions were confirmed (exposure 6.4 MEDIUM).
 
 ## [0.2.1] - 2026-12-01
 

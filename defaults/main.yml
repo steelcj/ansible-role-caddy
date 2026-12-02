@@ -16,5 +16,6 @@ caddy_hardening_state: unmanaged
 
 # initial preserves the v0.2.2 service policy. filesystem adds a read-only
 # filesystem hierarchy, protected homes and a writable Caddy state path.
+# process inherits filesystem and adds four process restrictions.
 # This selection only applies when caddy_hardening_state is present.
 caddy_hardening_profile: initial

@@ -28,4 +28,8 @@
 
 - name: Verify the effective filesystem isolation policy
   ansible.builtin.include_tasks: hardening-filesystem-verify.yml
-  when: caddy_hardening_profile == 'filesystem'
+  when: caddy_hardening_profile in ['filesystem', 'process']
+
+- name: Verify the additional process isolation policy
+  ansible.builtin.include_tasks: hardening-process-verify.yml
+  when: caddy_hardening_profile == 'process'

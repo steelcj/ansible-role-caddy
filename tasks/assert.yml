@@ -24,6 +24,6 @@
   ansible.builtin.assert:
     that:
       - caddy_hardening_state in ['unmanaged', 'present', 'absent']
-      - caddy_hardening_profile in ['initial', 'filesystem']
-    fail_msg: "Select a valid hardening state (unmanaged, present, absent) and profile (initial, filesystem)."
+      - caddy_hardening_profile in ['initial', 'filesystem', 'process']
+    fail_msg: "Select a valid hardening state (unmanaged, present, absent) and profile (initial, filesystem, process)."
     quiet: true

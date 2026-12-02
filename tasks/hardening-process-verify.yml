@@ -1,0 +1,59 @@
+---
+- name: Inspect loaded systemd process restrictions
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - caddy.service
+      - --property=RestrictSUIDSGID
+      - --property=RestrictRealtime
+      - --property=LockPersonality
+      - --property=SystemCallArchitectures
+      - --property=NoNewPrivileges
+  register: caddy_process_properties
+  changed_when: false
+
+- name: Require the three loaded boolean restrictions
+  ansible.builtin.assert:
+    that:
+      - "'RestrictSUIDSGID=yes' in caddy_process_properties.stdout_lines"
+      - "'RestrictRealtime=yes' in caddy_process_properties.stdout_lines"
+      - "'LockPersonality=yes' in caddy_process_properties.stdout_lines"
+    fail_msg: "A requested process restriction is not loaded. Inspect the effective unit and compatibility drop-ins."
+    quiet: true
+
+- name: Require a native-only loaded syscall architecture
+  ansible.builtin.assert:
+    that:
+      - >-
+        ('SystemCallArchitectures=native' in caddy_process_properties.stdout_lines) or
+        ('SystemCallArchitectures=' ~ caddy_process_native_arch.get(ansible_facts['architecture'], 'unsupported-architecture')) in caddy_process_properties.stdout_lines
+    fail_msg: "The loaded syscall architecture is not native-only or uses an unrecognised representation. Inspect systemctl show and the local systemd version."
+    quiet: true
+  vars:
+    caddy_process_native_arch:
+      x86_64: x86-64
+      aarch64: arm64
+      i386: x86
+      i686: x86
+      armv7l: arm
+      riscv64: riscv64
+      s390x: s390x
+      ppc64le: ppc64-le
+
+- name: Require a live non-root process with seccomp filtering
+  ansible.builtin.assert:
+    that:
+      - (caddy_hardening_process.content | b64decode) is search('(?m)^Uid:\\s+[1-9][0-9]*\\s+[1-9][0-9]*\\s+[1-9][0-9]*\\s+[1-9][0-9]*$')
+      - (caddy_hardening_process.content | b64decode) is search('(?m)^Seccomp:\\s+2$')
+      - (caddy_hardening_process.content | b64decode) is search('(?m)^Seccomp_filters:\\s+[1-9][0-9]*$')
+      - (caddy_hardening_process.content | b64decode) is search('(?m)^NoNewPrivs:\\s+[01]$')
+    fail_msg: "The live process is not non-root with seccomp filtering, or required process evidence is unavailable."
+    quiet: true
+
+- name: Report loaded settings and actual process evidence separately
+  ansible.builtin.debug:
+    msg:
+      - "Loaded properties: {{ caddy_process_properties.stdout_lines }}"
+      - "Live status: {{ (caddy_hardening_process.content | b64decode).splitlines() | select('match', '^(NoNewPrivs|Seccomp|Seccomp_filters):') | list }}"
+      - "Seccomp mode and filter count do not prove which individual operations are denied."

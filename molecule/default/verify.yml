@@ -5,7 +5,7 @@
   gather_facts: true
   vars:
     caddy_hardening_state: present
-    caddy_hardening_profile: filesystem
+    caddy_hardening_profile: process
   vars_files:
     - sites.yml
   tasks:
@@ -308,6 +308,193 @@
         msg:
           - "PASS: both virtual hosts respond through the loopback proxy."
           - "If retained, open http://first.example.test:8080/ and http://second.example.test:8080/ after mapping the names to 127.0.0.1."
+
+    - name: Record the process profile before transitions
+      ansible.builtin.slurp:
+        src: /etc/systemd/system/caddy.service.d/90-steelcj-caddy-hardening.conf
+      register: verify_process_dropin
+
+    - name: Record the live process profile status
+      ansible.builtin.slurp:
+        src: "/proc/{{ verify_reloaded.status.MainPID }}/status"
+      register: verify_process_status
+
+    - name: Verify unmanaged leaves the existing process policy alone
+      ansible.builtin.include_role:
+        name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+      vars:
+        caddy_email: admin@example.org
+        caddy_hardening_state: unmanaged
+
+    - name: Read the unmanaged policy and process identity
+      ansible.builtin.slurp:
+        src: /etc/systemd/system/caddy.service.d/90-steelcj-caddy-hardening.conf
+      register: verify_unmanaged_dropin
+
+    - name: Inspect Caddy PID after unmanaged run
+      ansible.builtin.command:
+        argv: [systemctl, show, caddy.service, --property=MainPID, --value]
+      register: verify_unmanaged_pid
+      changed_when: false
+
+    - name: Require unchanged policy bytes and PID
+      ansible.builtin.assert:
+        that:
+          - verify_unmanaged_dropin.content == verify_process_dropin.content
+          - verify_unmanaged_pid.stdout | trim == verify_reloaded.status.MainPID | string
+        quiet: true
+
+    - name: Test each new directive in a disposable transient service
+      ansible.builtin.command:
+        argv:
+          - systemd-run
+          - --wait
+          - --collect
+          - --pipe
+          - --property=User=caddy
+          - --property=Group=caddy
+          - --property=CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+          - --property=AmbientCapabilities=CAP_NET_BIND_SERVICE
+          - --property=UMask=0027
+          - --property=ProtectSystem=strict
+          - --property=ProtectHome=true
+          - --property=ReadWritePaths=/var/lib/caddy
+          - --property=PrivateTmp=true
+          - "--property={{ item }}"
+          - /usr/bin/grep
+          - -E
+          - '^(NoNewPrivs|Seccomp|Seccomp_filters):'
+          - /proc/self/status
+      loop:
+        - RestrictSUIDSGID=true
+        - RestrictRealtime=true
+        - LockPersonality=true
+        - SystemCallArchitectures=native
+      register: verify_individual_process_controls
+      changed_when: false
+
+    - name: Report individual directive startup compatibility evidence
+      ansible.builtin.debug:
+        msg: "{{ item.item }}: {{ item.stdout_lines }} (transient unit startup, not a denial test)"
+      loop: "{{ verify_individual_process_controls.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Compare harmless SUID bit creation in disposable test units
+      ansible.builtin.command:
+        argv:
+          - systemd-run
+          - --wait
+          - --collect
+          - --pipe
+          - --property=User=caddy
+          - --property=Group=caddy
+          - --property=CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+          - --property=AmbientCapabilities=CAP_NET_BIND_SERVICE
+          - --property=UMask=0027
+          - --property=ProtectSystem=strict
+          - --property=ProtectHome=true
+          - --property=ReadWritePaths=/var/lib/caddy
+          - --property=PrivateTmp=true
+          - "--property=RestrictSUIDSGID={{ item }}"
+          - /usr/bin/python3
+          - -c
+          - |
+            import errno, os, stat, tempfile
+            with tempfile.TemporaryDirectory() as directory:
+                path = os.path.join(directory, "never-executed")
+                with open(path, "w"):
+                    pass
+                try:
+                    os.chmod(path, 0o4600)
+                except OSError as exc:
+                    if exc.errno not in (errno.EPERM, errno.EACCES):
+                        raise
+                    print("DENIED")
+                else:
+                    print("ALLOWED" if os.stat(path).st_mode & stat.S_ISUID else "DENIED")
+      loop: ['false', 'true']
+      register: verify_suid_probe
+      changed_when: false
+
+    - name: Require expected SUID denial when the control unit permits creation
+      ansible.builtin.assert:
+        that:
+          - verify_suid_probe.results[0].stdout | trim in ['ALLOWED', 'DENIED']
+          - verify_suid_probe.results[1].stdout | trim == 'DENIED'
+        fail_msg: "SUID probe did not establish denial under the restricted test unit. Inspect the transient service and compatibility policy."
+        quiet: true
+
+    - name: Distinguish attributable SUID denial from an already-restricted control
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'SUID bit denied by the additional test-unit policy; control allowed it.'
+             if verify_suid_probe.results[0].stdout | trim == 'ALLOWED'
+             else 'INCONCLUSIVE: the control unit also denied SUID creation; cannot attribute denial to RestrictSUIDSGID.' }}
+
+    - name: Verify downgrade to the previous filesystem profile and restore process policy
+      block:
+        - name: Select the filesystem profile explicitly
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+          vars:
+            caddy_email: admin@example.org
+            caddy_hardening_profile: filesystem
+
+        - name: Read the downgraded managed policy
+          ansible.builtin.slurp:
+            src: /etc/systemd/system/caddy.service.d/90-steelcj-caddy-hardening.conf
+          register: verify_filesystem_dropin
+
+        - name: Require exact removal of process-specific directives
+          ansible.builtin.assert:
+            that:
+              - (verify_filesystem_dropin.content | b64decode) == (verify_process_dropin.content | b64decode).split('RestrictSUIDSGID=true')[0]
+            quiet: true
+
+        - name: Record effective settings after downgrade
+          ansible.builtin.command:
+            argv: [systemctl, show, caddy.service, --property=RestrictSUIDSGID, --property=RestrictRealtime, --property=LockPersonality, --property=SystemCallArchitectures, --property=NoNewPrivileges]
+          register: verify_downgrade_properties
+          changed_when: false
+
+        - name: Report baseline and process filter evidence
+          ansible.builtin.debug:
+            msg:
+              - "Filesystem loaded settings: {{ verify_downgrade_properties.stdout_lines }}"
+              - "Filesystem process: {{ (caddy_hardening_process.content | b64decode).splitlines() | select('match', '^(NoNewPrivs|Seccomp|Seccomp_filters):') | list }}"
+              - "Process profile: {{ (verify_process_status.content | b64decode).splitlines() | select('match', '^(NoNewPrivs|Seccomp|Seccomp_filters):') | list }}"
+
+        - name: Verify both sites under the filesystem profile
+          ansible.builtin.uri:
+            url: http://127.0.0.1:8080/
+            headers:
+              Host: "{{ item.name }}:8080"
+            return_content: true
+            use_proxy: false
+            status_code: 200
+          loop: "{{ molecule_caddy_sites }}"
+          register: verify_downgrade_sites
+          failed_when: >-
+            verify_downgrade_sites.status | default(0) != 200 or
+            item.marker not in (verify_downgrade_sites.content | default(''))
+      always:
+        - name: Reapply the cumulative process profile
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+          vars:
+            caddy_email: admin@example.org
+            caddy_hardening_profile: process
+
+    - name: Verify restored process policy bytes
+      ansible.builtin.slurp:
+        src: /etc/systemd/system/caddy.service.d/90-steelcj-caddy-hardening.conf
+      register: verify_reapplied_dropin
+
+    - name: Require byte-for-byte process policy restoration
+      ansible.builtin.assert:
+        that: verify_reapplied_dropin.content == verify_process_dropin.content
+        quiet: true
 
     - name: Verify removal and reapplication of the managed service policy
       block:
