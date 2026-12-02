@@ -6,9 +6,15 @@ Write entries in the Unreleased section below as work happens. `scripts/cut-rele
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-01
+
+### added files listed below to repo
+
+;-)
+
 ## [0.2.0] - 2026-12-01
 
-### v0.1.1 - added HTML test sites
+### added HTML test sites
 
 * YAML parsing                          Passed
 * Jinja2 rendering for both sites       Passed
@@ -16,7 +22,7 @@ Write entries in the Unreleased section below as work happens. `scripts/cut-rele
 * Git whitespace validation             Passed
 * Molecule integration test             Pending
 
-#### Misc Boilerplate
+### Misc Boilerplate
 
 * added release cut and publish scripts and files
 * moved en/docs into lang/en/docs
