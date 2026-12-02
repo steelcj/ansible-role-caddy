@@ -6,6 +6,8 @@ Write entries in the Unreleased section below as work happens. `scripts/cut-rele
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-02
+
 ### Added additional Filesystem isolation work
 
 - Opt-in cumulative `process` profile, retaining the initial and filesystem policies unchanged by default; adds restrictions on SUID/SGID creation, realtime scheduling, execution personality and syscall architecture.
