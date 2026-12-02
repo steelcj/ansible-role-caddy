@@ -6,6 +6,8 @@ Write entries in the Unreleased section below as work happens. `scripts/cut-rele
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-01
+
 ### Added - Initial configurable systemd service hardening
 
 - Opt-in Caddy-specific systemd drop-in for service umask and Linux capability restriction, with explicit removal and attempted rollback on failure.
