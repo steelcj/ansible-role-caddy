@@ -6,6 +6,8 @@ Write entries in the Unreleased section below as work happens. `scripts/cut-rele
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-02
+
 ### Added
 
 - Optional `filesystem` hardening profile with strict read-only filesystem mounts, protected homes and a writable Caddy state directory; the default `initial` profile is unchanged.
