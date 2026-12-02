@@ -9,3 +9,7 @@ caddy_package_version: ""
 
 # Refresh authenticated APT metadata if older than this many seconds.
 caddy_apt_cache_valid_time: 3600
+
+# unmanaged: leave existing service policy alone; present: apply the initial
+# service-specific policy; absent: remove only this role's managed drop-in.
+caddy_hardening_state: unmanaged

@@ -2,21 +2,22 @@
 
 | Version | Objective | Status |
 | --- | --- | --- |
-| 0.1.0 | Debian 13 service foundation | Local Molecule scenario passed on 2026-12-01; destroy bypassed. |
-| 0.1.1 | Clearer test messages, static HTML fixtures, loopback browser access, Caddyfile formatting | Implemented; local integration test pending. |
-| 0.2.0 | Configurable systemd hardening | Proposed. |
-| 0.2.1 | Incus VM scenario and reboot validation | Proposed. |
-| 0.3.0 | Secure baseline and Foomuuri integration | Proposed. |
-| 0.4.0 | Additional distribution support | Proposed. |
+| 0.1.0 | Debian 13 service foundation | Validated. |
+| 0.2.0 | Repository and release-management updates | Existing. |
+| 0.2.1 | Clearer test messages, static HTML fixtures, loopback browser access, Caddyfile formatting | Automated and browser verification; clean lifecycle reported successful by maintainer. |
+| Unassigned | Configurable systemd service hardening | Initial opt-in umask/capability patch; integration validation pending. |
+| Unassigned | Incus VM scenario and reboot validation | Proposed. |
+| Unassigned | Secure baseline and Foomuuri integration | Proposed. |
+| Unassigned | Additional distribution support | Proposed. |
 | 1.0.0 | Production-validated service foundation | Future. |
 
 ## Remaining development gates
 
-- Run v0.1.1 Molecule tests locally, inspect both websites in a browser, and verify container/proxy cleanup.
+- Validate hardening activation, removal, idempotence and recovery on a fresh local Incus container.
 - Record exact controller tool versions, image fingerprint and package revision.
-- Validate systemd restrictions on Incus containers and VMs without weakening container isolation; evaluate a local admin Unix socket.
-- Validate `foundation_ssh` and `baseline_secure` integration, including umask, AppArmor and Foomuuri.
-- Test package upgrades and configuration recovery, including a deliberately failed activation and reboot.
+- Validate additional systemd restrictions on Incus containers and VMs without weakening container isolation; evaluate a local admin Unix socket.
+- Validate `foundation_ssh` and `baseline_secure` integration, including policy ownership, umask, AppArmor and Foomuuri.
+- Test package upgrades, low-port binding, TLS and configuration recovery, including a deliberately failed service activation and reboot.
 - Decide package source, security maintenance and version pinning policy before production.
 
 ## Subsequent role

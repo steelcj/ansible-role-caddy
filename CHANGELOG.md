@@ -6,6 +6,14 @@ Write entries in the Unreleased section below as work happens. `scripts/cut-rele
 
 ## [Unreleased]
 
+### Added - Initial configurable systemd service hardening
+
+- Opt-in Caddy-specific systemd drop-in for service umask and Linux capability restriction, with explicit removal and attempted rollback on failure.
+- Runtime process assertions, Molecule removal/reapplication and static site regression checks, plus an informational systemd exposure assessment.
+- Document role consultation and the division of responsibility between secure baseline and application-specific security.
+
+Runtime validation of this hardening change is pending.
+
 ## [0.2.1] - 2026-12-01
 
 ### added files listed below to repo

@@ -19,3 +19,10 @@
       - caddy_apt_cache_valid_time >= 0
     fail_msg: "Invalid Caddy email, package version or APT cache lifetime."
     quiet: true
+
+- name: Validate the service hardening policy selection
+  ansible.builtin.assert:
+    that:
+      - caddy_hardening_state in ['unmanaged', 'present', 'absent']
+    fail_msg: "caddy_hardening_state must be unmanaged, present or absent."
+    quiet: true

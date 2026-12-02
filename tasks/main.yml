@@ -17,3 +17,9 @@
 - name: Configure the installed Caddy service
   ansible.builtin.import_tasks: configure.yml
   when: not ansible_check_mode
+
+- name: Manage the optional Caddy service hardening policy
+  ansible.builtin.include_tasks: hardening.yml
+  when:
+    - not ansible_check_mode
+    - caddy_hardening_state != 'unmanaged'

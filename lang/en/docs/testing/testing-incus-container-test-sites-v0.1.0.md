@@ -20,13 +20,14 @@ Then open the two websites.
 http://first.example.test:8080/
 ```
 
-![image-20261201193125181](/home/initial/.config/Typora/typora-user-images/image-20261201193125181.png)
+![first-website-example-test](./assets/first-website-example-test.png)
 
 ```bash
 http://second.example.test:8080/
+
 ```
 
-![image-20261201193242358](/home/initial/.config/Typora/typora-user-images/image-20261201193242358.png)
+![second-website-example-test](./assets/second-website-example-test.png)
 
 You can also inspect the automatically created proxy:
 
@@ -60,9 +61,7 @@ State                     Recv-Q                    Send-Q                      
 LISTEN                    0                         4096                                             127.0.0.1:8080                                            0.0.0.0:*                                   
 ```
 
-
-
-## **Final clean lifecycle test**
+## Final clean lifecycle test
 
 After visually inspecting both websites, I recommend running:
 

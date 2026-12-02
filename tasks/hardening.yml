@@ -1,0 +1,149 @@
+---
+- name: Inspect the service drop-in directory
+  ansible.builtin.stat:
+    path: /etc/systemd/system/caddy.service.d
+    follow: false
+  register: caddy_hardening_directory
+
+- name: Refuse an unexpected drop-in directory
+  ansible.builtin.assert:
+    that:
+      - not caddy_hardening_directory.stat.exists or (caddy_hardening_directory.stat.isdir and not caddy_hardening_directory.stat.islnk)
+    quiet: true
+
+- name: Inspect the role-owned hardening drop-in
+  ansible.builtin.stat:
+    path: /etc/systemd/system/caddy.service.d/90-steelcj-caddy-hardening.conf
+    follow: false
+  register: caddy_hardening_previous_stat
+
+- name: Refuse an unexpected drop-in file type
+  ansible.builtin.assert:
+    that:
+      - not caddy_hardening_previous_stat.stat.exists or (caddy_hardening_previous_stat.stat.isreg and not caddy_hardening_previous_stat.stat.islnk)
+    quiet: true
+
+- name: Retain the previous hardening drop-in
+  ansible.builtin.slurp:
+    src: /etc/systemd/system/caddy.service.d/90-steelcj-caddy-hardening.conf
+  register: caddy_hardening_previous
+  when: caddy_hardening_previous_stat.stat.exists
+
+- name: Refuse to overwrite or remove an unmanaged drop-in
+  ansible.builtin.assert:
+    that:
+      - >-
+        (caddy_hardening_previous.content | b64decode).startswith('# Managed by Ansible (steelcj.caddy): service hardening\n')
+    quiet: true
+  when: caddy_hardening_previous_stat.stat.exists
+
+- name: Establish the service-specific drop-in directory if needed
+  ansible.builtin.file:
+    path: /etc/systemd/system/caddy.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when:
+    - caddy_hardening_state == 'present'
+    - not caddy_hardening_directory.stat.exists
+
+- name: Determine whether the service policy needs activation
+  ansible.builtin.set_fact:
+    caddy_hardening_change: >-
+      {{ (caddy_hardening_state == 'present' and
+          (not caddy_hardening_previous_stat.stat.exists or
+           caddy_hardening_previous.content | b64decode != lookup('ansible.builtin.template', 'hardening.conf.j2') or
+           caddy_hardening_previous_stat.stat.mode != '0644' or
+           caddy_hardening_previous_stat.stat.uid != 0 or
+           caddy_hardening_previous_stat.stat.gid != 0)) or
+         (caddy_hardening_state == 'absent' and caddy_hardening_previous_stat.stat.exists) }}
+
+- name: Activate changed service policy with recovery on failure
+  when: caddy_hardening_change | bool
+  block:
+    - name: Write the Caddy hardening drop-in
+      ansible.builtin.template:
+        src: hardening.conf.j2
+        dest: /etc/systemd/system/caddy.service.d/90-steelcj-caddy-hardening.conf
+        owner: root
+        group: root
+        mode: "0644"
+      when: caddy_hardening_state == 'present'
+
+    - name: Remove only the Caddy hardening drop-in
+      ansible.builtin.file:
+        path: /etc/systemd/system/caddy.service.d/90-steelcj-caddy-hardening.conf
+        state: absent
+      when: caddy_hardening_state == 'absent'
+
+    - name: Verify the resulting systemd unit before restarting
+      ansible.builtin.command:
+        argv: [systemd-analyze, verify, caddy.service]
+      changed_when: false
+
+    - name: Restart Caddy to apply the changed service policy
+      ansible.builtin.systemd_service:
+        name: caddy.service
+        daemon_reload: true
+        state: restarted
+
+    - name: Verify Caddy's local administration API after restart
+      ansible.builtin.uri:
+        url: http://localhost:2019/config/
+        use_proxy: false
+        status_code: 200
+        return_content: false
+      register: caddy_hardening_health
+      until: caddy_hardening_health.status | default(0) == 200
+      retries: 5
+      delay: 1
+      no_log: true
+
+    - name: Verify the activated process policy
+      ansible.builtin.include_tasks: hardening-verify.yml
+      when: caddy_hardening_state == 'present'
+
+  rescue:
+    - name: Restore the previous role-owned drop-in
+      ansible.builtin.copy:
+        content: "{{ caddy_hardening_previous.content | b64decode }}"
+        dest: /etc/systemd/system/caddy.service.d/90-steelcj-caddy-hardening.conf
+        owner: "{{ caddy_hardening_previous_stat.stat.uid }}"
+        group: "{{ caddy_hardening_previous_stat.stat.gid }}"
+        mode: "{{ caddy_hardening_previous_stat.stat.mode }}"
+      when: caddy_hardening_previous_stat.stat.exists
+
+    - name: Remove the new drop-in when no previous file existed
+      ansible.builtin.file:
+        path: /etc/systemd/system/caddy.service.d/90-steelcj-caddy-hardening.conf
+        state: absent
+      when: not caddy_hardening_previous_stat.stat.exists
+
+    - name: Restart Caddy using the previous service policy
+      ansible.builtin.systemd_service:
+        name: caddy.service
+        daemon_reload: true
+        state: restarted
+
+    - name: Check the recovered administration API
+      ansible.builtin.uri:
+        url: http://localhost:2019/config/
+        use_proxy: false
+        status_code: 200
+        return_content: false
+      register: caddy_hardening_recovery
+      until: caddy_hardening_recovery.status | default(0) == 200
+      retries: 5
+      delay: 1
+      no_log: true
+
+    - name: Report the unsuccessful service policy transaction
+      ansible.builtin.fail:
+        msg: "Caddy hardening activation failed; previous drop-in restored and local API responding. Inspect journalctl -u caddy."
+
+- name: Check effective restrictions on an unchanged managed policy
+  ansible.builtin.include_tasks: hardening-verify.yml
+  when:
+    - caddy_hardening_state == 'present'
+    - not caddy_hardening_change | bool

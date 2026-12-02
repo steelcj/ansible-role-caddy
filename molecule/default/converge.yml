@@ -9,6 +9,7 @@
     # Use the checkout directly, not a separately installed role.
     - role: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
       caddy_email: admin@example.org
+      caddy_hardening_state: present
 
   tasks:
     - name: Establish the test document root parent

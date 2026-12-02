@@ -1,0 +1,27 @@
+---
+- name: Identify the actual Caddy process
+  ansible.builtin.command:
+    argv: [systemctl, show, caddy.service, --property=MainPID, --value]
+  register: caddy_hardening_pid
+  changed_when: false
+
+- name: Require a running process
+  ansible.builtin.assert:
+    that: caddy_hardening_pid.stdout | int > 0
+    quiet: true
+
+- name: Read the running process's security properties
+  ansible.builtin.slurp:
+    src: "/proc/{{ caddy_hardening_pid.stdout | trim }}/status"
+  register: caddy_hardening_process
+
+- name: Require restrictive umask and only the low-port capability
+  ansible.builtin.assert:
+    that:
+      - (caddy_hardening_process.content | b64decode) is search('(?m)^Umask:\\s+0027$')
+      - (caddy_hardening_process.content | b64decode) is search('(?m)^CapBnd:\\s+0*400$')
+      - (caddy_hardening_process.content | b64decode) is search('(?m)^CapEff:\\s+0*400$')
+      - (caddy_hardening_process.content | b64decode) is search('(?m)^CapPrm:\\s+0*400$')
+      - (caddy_hardening_process.content | b64decode) is search('(?m)^CapAmb:\\s+0*400$')
+    fail_msg: "The running Caddy process does not have the requested umask or capability policy. Inspect effective systemd drop-ins and /proc status."
+    quiet: true

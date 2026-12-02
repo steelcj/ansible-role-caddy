@@ -37,6 +37,7 @@ The Molecule scenario uses the checkout directly and does not need that link. Th
 | `caddy_email` | `""` | Optional global ACME account email. |
 | `caddy_package_version` | `""` | Exact APT package version if supplied; otherwise install the trusted candidate if absent. |
 | `caddy_apt_cache_valid_time` | `3600` | Maximum age of APT metadata in seconds. |
+| `caddy_hardening_state` | `unmanaged` | `present` applies the initial service-specific policy, `absent` removes its managed drop-in, `unmanaged` leaves it alone. |
 
 No external package repository is added. APT is expected to have trustworthy sources and keyrings already configured; the role does not audit source trust overrides. The package is not automatically upgraded on every run. Exact version selection is not an APT hold or a snapshot pin; an existing newer version is not deliberately downgraded. Review `apt-cache policy caddy` and the distribution's security maintenance before promotion. The package in Debian trixie is not necessarily the newest upstream Caddy.
 
@@ -65,6 +66,14 @@ An empty site directory is intentional. Snippets are available for explicit impo
 The role stages a changed global file in `/etc/caddy`, validates the complete configuration with the Caddy service identity and normal Debian HOME, atomically copies it into place, then reloads an active service or starts an inactive one. A failed validation leaves the previous file untouched. If activation fails, the role attempts to restore the previous file and runtime configuration and fails the play; a failed rollback needs manual intervention. Temporary staging files are removed. There is no persistent backup of the prior global file; retain the authoritative configuration in version control and back up existing installations before adoption.
 
 An existing global Caddyfile is replaced by the role. Migrate inline sites into `sites.d` first. Site files are not created, purged, chmodded or updated by the role. Ensure fragments are readable by Caddy and writable only by trusted administrators. Reapplying the role with unchanged global content does not reload Caddy; external site changes need their own validation and reload. The role does not serialize competing external configuration writers: run provisioning serially. Custom service units, custom environment files, custom admin endpoints and other Caddy installation layouts have not been supported or validated. Check mode covers assertions and APT only, not configuration or runtime validation.
+
+## Optional service hardening
+
+Set `caddy_hardening_state: present` to opt in to the initial service policy. It sets `UMask=0027` and restricts the capability bounding and ambient sets to `CAP_NET_BIND_SERVICE`. The role preserves the package unit and all unrelated drop-ins. The role checks the running process's umask and capability masks, not just the declared unit settings.
+
+Changing the policy requires a **service restart**, unlike a Caddyfile reload. The role verifies the unit and local admin API and attempts recovery on activation failure. On a new installation, the foundation currently starts the service before applying the optional policy; maintain the inherited closed ingress boundary until validation. Use a maintenance window for existing services. `absent` explicitly removes the role-owned drop-in and restarts if needed; `unmanaged` does not undo an already applied policy. Do not edit the managed drop-in directly. Check mode does not simulate policy activation.
+
+The initial policy intentionally leaves Incus-generated compatibility overrides alone. More restrictive filesystem, kernel and syscall isolation, low-port binding, public TLS and VM validation remain future gates. See [service hardening design](lang/en/docs/design/caddy-systemd-hardening-v0.1.0.md).
 
 ## Testing
 

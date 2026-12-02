@@ -3,6 +3,8 @@
   hosts: all
   become: true
   gather_facts: true
+  vars:
+    caddy_hardening_state: present
   vars_files:
     - sites.yml
   tasks:
@@ -305,3 +307,66 @@
         msg:
           - "PASS: both virtual hosts respond through the loopback proxy."
           - "If retained, open http://first.example.test:8080/ and http://second.example.test:8080/ after mapping the names to 127.0.0.1."
+
+    - name: Verify removal and reapplication of the managed service policy
+      block:
+        - name: Remove the optional policy
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+          vars:
+            caddy_email: admin@example.org
+            caddy_hardening_state: absent
+
+        - name: Inspect the removed drop-in
+          ansible.builtin.stat:
+            path: /etc/systemd/system/caddy.service.d/90-steelcj-caddy-hardening.conf
+          register: verify_removed_policy
+
+        - name: Require the managed file to be absent
+          ansible.builtin.assert:
+            that: not verify_removed_policy.stat.exists
+
+        - name: Verify both sites after policy removal
+          ansible.builtin.uri:
+            url: http://127.0.0.1:8080/
+            headers:
+              Host: "{{ item.name }}:8080"
+            return_content: true
+            use_proxy: false
+            status_code: 200
+          loop: "{{ molecule_caddy_sites }}"
+          register: verify_unhardened_sites
+          failed_when: >-
+            verify_unhardened_sites.status | default(0) != 200 or
+            item.marker not in (verify_unhardened_sites.content | default(''))
+      always:
+        - name: Restore the optional policy and verify the running process
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+          vars:
+            caddy_email: admin@example.org
+            caddy_hardening_state: present
+
+    - name: Verify both sites after policy restoration
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/
+        headers:
+          Host: "{{ item.name }}:8080"
+        return_content: true
+        use_proxy: false
+        status_code: 200
+      loop: "{{ molecule_caddy_sites }}"
+      register: verify_hardened_sites
+      failed_when: >-
+        verify_hardened_sites.status | default(0) != 200 or
+        item.marker not in (verify_hardened_sites.content | default(''))
+
+    - name: Report the effective service security assessment
+      ansible.builtin.command:
+        argv: [systemd-analyze, security, --no-pager, caddy.service]
+      changed_when: false
+      register: verify_security_score
+
+    - name: Report the exposure summary without enforcing a numerical score
+      ansible.builtin.debug:
+        msg: "{{ verify_security_score.stdout_lines | last }}"
