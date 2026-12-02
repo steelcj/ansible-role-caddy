@@ -6,6 +6,29 @@ Write entries in the Unreleased section below as work happens. `scripts/cut-rele
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+### v0.1.1 - added HTML test sites
+
+* YAML parsing                          Passed
+* Jinja2 rendering for both sites       Passed
+* Actual tab character verification     Passed
+* Git whitespace validation             Passed
+* Molecule integration test             Pending
+
+#### Misc Boilerplate
+
+* added release cut and publish scripts and files
+* moved en/docs into lang/en/docs
+* added en/docs into lang/en/docs/sessions/chatgpt
+
+- Announce the intentional negative test and confirm its exact validation failure, preserving genuine failures.
+- Replace plain-text responses with two independent static HTML sites and assets under `/srv/www/` in Molecule only.
+- Add an instance-specific, loopback-only Incus proxy on TCP 8080 and verify both virtual hosts from the controller.
+- Verify HTML content type, distinct assets, missing-file 404 responses, static content permissions and loopback web binding.
+- Use canonical tab indentation in the global Caddyfile template.
+- Document browser testing and cleanup; retain v0.1.0 test evidence. Runtime validation of v0.1.1 remains pending.
+
 ## [0.1.0] - 2026-11-25
 
 * Created repository
