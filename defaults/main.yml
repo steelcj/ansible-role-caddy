@@ -13,3 +13,8 @@ caddy_apt_cache_valid_time: 3600
 # unmanaged: leave existing service policy alone; present: apply the initial
 # service-specific policy; absent: remove only this role's managed drop-in.
 caddy_hardening_state: unmanaged
+
+# initial preserves the v0.2.2 service policy. filesystem adds a read-only
+# filesystem hierarchy, protected homes and a writable Caddy state path.
+# This selection only applies when caddy_hardening_state is present.
+caddy_hardening_profile: initial

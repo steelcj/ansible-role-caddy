@@ -5,6 +5,7 @@
   gather_facts: true
   vars:
     caddy_hardening_state: present
+    caddy_hardening_profile: filesystem
   vars_files:
     - sites.yml
   tasks:
@@ -360,6 +361,35 @@
       failed_when: >-
         verify_hardened_sites.status | default(0) != 200 or
         item.marker not in (verify_hardened_sites.content | default(''))
+
+    - name: Verify the live filesystem mounts for both document roots
+      ansible.builtin.command:
+        argv:
+          - findmnt
+          - --task
+          - "{{ caddy_hardening_pid.stdout | trim }}"
+          - --target
+          - "/srv/www/{{ item.name }}"
+          - --noheadings
+          - --output
+          - VFS-OPTIONS
+      loop: "{{ molecule_caddy_sites }}"
+      register: verify_site_mounts
+      changed_when: false
+      failed_when: "'ro' not in (verify_site_mounts.stdout | trim).split(',')"
+
+    - name: Read the persisted Caddy runtime configuration
+      ansible.builtin.slurp:
+        src: /var/lib/caddy/.config/caddy/autosave.json
+      register: verify_autosave
+      no_log: true
+
+    - name: Require a valid persisted runtime configuration
+      ansible.builtin.assert:
+        that:
+          - (verify_autosave.content | b64decode | from_json) is mapping
+        quiet: true
+      no_log: true
 
     - name: Report the effective service security assessment
       ansible.builtin.command:

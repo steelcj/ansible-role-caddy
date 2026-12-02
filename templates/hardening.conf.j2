@@ -5,3 +5,8 @@ CapabilityBoundingSet=
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 AmbientCapabilities=
 AmbientCapabilities=CAP_NET_BIND_SERVICE
+{% if caddy_hardening_profile == 'filesystem' %}
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/caddy
+{% endif %}

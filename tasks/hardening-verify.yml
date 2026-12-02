@@ -25,3 +25,7 @@
       - (caddy_hardening_process.content | b64decode) is search('(?m)^CapAmb:\\s+0*400$')
     fail_msg: "The running Caddy process does not have the requested umask or capability policy. Inspect effective systemd drop-ins and /proc status."
     quiet: true
+
+- name: Verify the effective filesystem isolation policy
+  ansible.builtin.include_tasks: hardening-filesystem-verify.yml
+  when: caddy_hardening_profile == 'filesystem'

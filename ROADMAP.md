@@ -5,7 +5,9 @@
 | 0.1.0 | Debian 13 service foundation | Validated. |
 | 0.2.0 | Repository and release-management updates | Existing. |
 | 0.2.1 | Clearer test messages, static HTML fixtures, loopback browser access, Caddyfile formatting | Automated and browser verification; clean lifecycle reported successful by maintainer. |
-| Unassigned | Configurable systemd service hardening | Initial opt-in umask/capability patch; integration validation pending. |
+| 0.2.2 | Initial configurable systemd service hardening | Published; Molecule passed; effective umask/capabilities confirmed; exposure 6.4 (previously 8.8). |
+| Unassigned | Filesystem isolation | Opt-in filesystem profile proposed; local integration validation pending. |
+| Unassigned | Additional process, kernel and device isolation | Proposed. |
 | Unassigned | Incus VM scenario and reboot validation | Proposed. |
 | Unassigned | Secure baseline and Foomuuri integration | Proposed. |
 | Unassigned | Additional distribution support | Proposed. |

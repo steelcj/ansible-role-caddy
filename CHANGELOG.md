@@ -6,6 +6,13 @@ Write entries in the Unreleased section below as work happens. `scripts/cut-rele
 
 ## [Unreleased]
 
+### Added
+
+- Optional `filesystem` hardening profile with strict read-only filesystem mounts, protected homes and a writable Caddy state directory; the default `initial` profile is unchanged.
+- Verify effective systemd filesystem settings and live mount permissions; run the existing Molecule regression tests with the filesystem profile and verify both document roots and persisted runtime configuration.
+
+Runtime validation of the filesystem profile is pending.
+
 ## [0.2.2] - 2026-12-01
 
 ### Added - Initial configurable systemd service hardening

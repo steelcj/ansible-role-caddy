@@ -1,0 +1,49 @@
+---
+- name: Inspect effective systemd filesystem settings
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - caddy.service
+      - --property=ProtectSystem
+      - --property=ProtectHome
+      - --property=ReadWritePaths
+  register: caddy_filesystem_properties
+  changed_when: false
+
+- name: Require the selected filesystem policy to be effective
+  ansible.builtin.assert:
+    that:
+      - "'ProtectSystem=strict' in caddy_filesystem_properties.stdout_lines"
+      - "'ProtectHome=yes' in caddy_filesystem_properties.stdout_lines"
+      - "'ReadWritePaths=/var/lib/caddy' in caddy_filesystem_properties.stdout_lines"
+    fail_msg: "Filesystem settings differ from the requested policy; inspect the effective unit and other drop-ins."
+    quiet: true
+
+- name: Inspect mount permissions in the running service namespace
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - --task
+      - "{{ caddy_hardening_pid.stdout | trim }}"
+      - --target
+      - "{{ item.path }}"
+      - --noheadings
+      - --output
+      - VFS-OPTIONS
+  loop:
+    - {path: /etc/caddy, permission: ro}
+    - {path: /srv, permission: ro}
+    - {path: /var/lib/caddy, permission: rw}
+  register: caddy_filesystem_mounts
+  changed_when: false
+
+- name: Require read-only configuration and content with writable service state
+  ansible.builtin.assert:
+    that:
+      - item.item.permission in (item.stdout | trim).split(',')
+    fail_msg: "Unexpected mount permissions for {{ item.item.path }} in the Caddy process namespace."
+    quiet: true
+  loop: "{{ caddy_filesystem_mounts.results }}"
+  loop_control:
+    label: "{{ item.item.path }}"
